@@ -1,0 +1,27 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["app"]
+}
+
+model User {
+  id        String   @id @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("users")
+  @@schema("app")
+}
+
+model ShoppingCategory {
+  code  String @id @db.VarChar(32)
+  label String @db.VarChar(64)
+
+  @@map("shopping_categories")
+  @@schema("app")
+}

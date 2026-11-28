@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+dist
+.env
+.env.*
+.local
+coverage
+playwright-report
+test-results
+src/generated
+supabase/.temp
+*.log
