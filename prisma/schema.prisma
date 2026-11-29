@@ -10,9 +10,65 @@ datasource db {
   schemas  = ["app"]
 }
 
+enum UserRole {
+  USER
+  ADMIN
+
+  @@map("user_role")
+  @@schema("app")
+}
+
+enum DietType {
+  OMNIVORE
+  PESCATARIAN
+  VEGETARIAN
+  VEGAN
+
+  @@map("diet_type")
+  @@schema("app")
+}
+
+enum IngredientPreferenceKind {
+  FAVORITE
+  ACCEPTED
+  REJECTED
+
+  @@map("ingredient_preference_kind")
+  @@schema("app")
+}
+
+enum RestrictionKind {
+  ALLERGY
+  INTOLERANCE
+
+  @@map("restriction_kind")
+  @@schema("app")
+}
+
+enum PlanningPreset {
+  BALANCED
+  FITNESS
+  VARIETY
+  EFFICIENT_SHOPPING
+  CUSTOM
+
+  @@map("planning_preset")
+  @@schema("app")
+}
+
 model User {
-  id        String   @id @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id          String              @id @db.Uuid
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  role        UserRole            @default(USER)
+  timeZone    String              @default("America/Argentina/Cordoba") @map("time_zone") @db.VarChar(64)
+  updatedAt   DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  invitation  BetaInvitation?     @relation("ConsumedInvitation")
+  invited     BetaInvitation[]    @relation("InvitationAuthor")
+  preferences UserPreferences?
+  ingredients UserIngredientPreference[]
+  allergens   UserAllergen[]
+  frequencies UserGroupFrequency[]
+  goals       NutritionGoals?
 
   @@map("users")
   @@schema("app")
@@ -23,5 +79,148 @@ model ShoppingCategory {
   label String @db.VarChar(64)
 
   @@map("shopping_categories")
+  @@schema("app")
+}
+
+model BetaInvitation {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String    @db.VarChar(320)
+  role       UserRole  @default(USER)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdBy  String?   @map("created_by") @db.Uuid
+  author     User?     @relation("InvitationAuthor", fields: [createdBy], references: [id], onDelete: SetNull)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  consumedBy String?   @unique @map("consumed_by") @db.Uuid
+  consumer   User?     @relation("ConsumedInvitation", fields: [consumedBy], references: [id], onDelete: Cascade)
+
+  @@index([createdAt, id])
+  @@map("beta_invitations")
+  @@schema("app")
+}
+
+model Allergen {
+  code  String         @id @db.VarChar(32)
+  label String         @db.VarChar(64)
+  sort  Int            @db.SmallInt
+  users UserAllergen[]
+
+  @@map("allergens")
+  @@schema("app")
+}
+
+model Ingredient {
+  id        String                     @id @db.VarChar(64)
+  name      String                     @db.VarChar(120)
+  available Boolean                    @default(true)
+  users     UserIngredientPreference[]
+
+  @@map("ingredients")
+  @@schema("app")
+}
+
+model RecipeGroup {
+  code  String               @id @db.VarChar(32)
+  label String               @db.VarChar(64)
+  sort  Int                  @db.SmallInt
+  users UserGroupFrequency[]
+
+  @@map("recipe_groups")
+  @@schema("app")
+}
+
+model UserPreferences {
+  userId               String         @id @map("user_id") @db.Uuid
+  user                 User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  people               Int            @db.SmallInt
+  diet                 DietType
+  minRepeatDays        Int            @map("min_repeat_days") @db.SmallInt
+  preset               PlanningPreset
+  weightTaste          Decimal        @map("weight_taste") @db.Decimal(6, 3)
+  weightNutrition      Decimal        @map("weight_nutrition") @db.Decimal(6, 3)
+  weightShopping       Decimal        @map("weight_shopping") @db.Decimal(6, 3)
+  revision             Int            @default(1)
+  restrictionsRevision Int            @default(1) @map("restrictions_revision")
+  onboardingCompletedAt DateTime?     @map("onboarding_completed_at") @db.Timestamptz(3)
+  updatedAt            DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("user_preferences")
+  @@schema("app")
+}
+
+model UserIngredientPreference {
+  userId       String                   @map("user_id") @db.Uuid
+  user         User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ingredientId String                   @map("ingredient_id") @db.VarChar(64)
+  ingredient   Ingredient               @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  kind         IngredientPreferenceKind
+
+  @@id([userId, ingredientId])
+  @@map("user_ingredient_preferences")
+  @@schema("app")
+}
+
+model UserAllergen {
+  userId      String          @map("user_id") @db.Uuid
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  allergenCode String         @map("allergen_code") @db.VarChar(32)
+  allergen    Allergen        @relation(fields: [allergenCode], references: [code], onDelete: Restrict)
+  kind        RestrictionKind
+
+  @@id([userId, allergenCode])
+  @@map("user_allergens")
+  @@schema("app")
+}
+
+model UserGroupFrequency {
+  userId    String      @map("user_id") @db.Uuid
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupCode String      @map("group_code") @db.VarChar(32)
+  group     RecipeGroup @relation(fields: [groupCode], references: [code], onDelete: Restrict)
+  perWeek   Int         @map("per_week") @db.SmallInt
+
+  @@id([userId, groupCode])
+  @@map("user_group_frequencies")
+  @@schema("app")
+}
+
+model NutritionGoals {
+  userId        String   @id @map("user_id") @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kcal          Int?
+  proteinG      Decimal? @map("protein_g") @db.Decimal(5, 1)
+  carbsG        Decimal? @map("carbs_g") @db.Decimal(5, 1)
+  fatG          Decimal? @map("fat_g") @db.Decimal(5, 1)
+  coveragePct   Int      @map("coverage_pct") @db.SmallInt
+  lunchSharePct Int      @map("lunch_share_pct") @db.SmallInt
+  revision      Int      @default(1)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("nutrition_goals")
+  @@schema("app")
+}
+
+model AccountDeletion {
+  userId      String    @id @map("user_id") @db.Uuid
+  requestedAt DateTime  @default(now()) @map("requested_at") @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  lastFailure String?   @map("last_failure") @db.VarChar(64)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
+
+  @@map("account_deletions")
+  @@schema("app")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(64)
+  targetType String   @map("target_type") @db.VarChar(32)
+  targetId   String   @map("target_id") @db.VarChar(64)
+
+  @@index([createdAt])
+  @@map("audit_logs")
   @@schema("app")
 }

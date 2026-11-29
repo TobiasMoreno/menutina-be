@@ -5,6 +5,8 @@ const app = await createApp({
   issuer: 'http://127.0.0.1:55431/auth/v1',
   origin: 'http://127.0.0.1:5173',
   probe: async () => {},
+  db: {},
+  authAdmin: {},
 });
 try {
   const file = 'openapi/openapi.json';

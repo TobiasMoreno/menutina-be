@@ -33,7 +33,17 @@ try {
     ],
   );
   assert.equal(categories.rowCount, 9);
-  assert.ok(migration.rows[0].n >= 2);
+  assert.ok(migration.rows[0].n >= 3);
+  const taxonomies = await client.query(
+    'SELECT (SELECT COUNT(*) FROM app.allergens)::int AS allergens, (SELECT COUNT(*) FROM app.recipe_groups)::int AS groups, (SELECT COUNT(*) FROM app.ingredients)::int AS ingredients',
+  );
+  assert.ok(taxonomies.rows[0].allergens >= 10);
+  assert.ok(taxonomies.rows[0].groups >= 10);
+  assert.ok(taxonomies.rows[0].ingredients >= 1);
+  const exposed = await client.query(
+    "SELECT COUNT(*)::int AS n FROM information_schema.role_table_grants WHERE table_schema = 'app' AND grantee IN ('anon','authenticated','PUBLIC')",
+  );
+  assert.equal(exposed.rows[0].n, 0);
   console.log('Esquema, migración y privilegios comprobados.');
 } finally {
   await client.end();

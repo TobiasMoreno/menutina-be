@@ -42,6 +42,10 @@ enable_anonymous_sign_ins = false
 
 [auth.email]
 enable_signup = false
+# Un cambio de email nunca se aplica sin confirmación (defensa adicional de la admisión por invitación).
+enable_confirmations = true
+double_confirm_changes = true
+secure_password_change = true
 [auth.sms]
 enable_signup = false
 

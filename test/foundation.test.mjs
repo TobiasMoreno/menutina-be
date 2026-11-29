@@ -27,6 +27,9 @@ beforeAll(async () => {
   issuer = 'http://127.0.0.1:' + server.address().port + '/auth/v1';
   app = await createApp({
     issuer,
+    // Estas pruebas no alcanzan rutas con base ni Auth administrativa.
+    db: {},
+    authAdmin: {},
     origin: 'http://127.0.0.1:5173',
     probe: async () => {
       if (!ready) throw Error('private db detail');
