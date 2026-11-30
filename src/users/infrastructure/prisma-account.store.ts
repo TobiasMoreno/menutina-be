@@ -51,6 +51,65 @@ export class PrismaAccountStore implements AccountStore {
         allergens: { select: { allergenCode: true, kind: true } },
         frequencies: { select: { groupCode: true, perWeek: true } },
         goals: { omit: { userId: true } },
+        recipes: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            createdAt: true,
+            deletedAt: true,
+            versions: {
+              orderBy: { version: 'asc' },
+              select: {
+                version: true,
+                title: true,
+                description: true,
+                steps: true,
+                servings: true,
+                groupCode: true,
+                tags: true,
+                createdAt: true,
+                lines: {
+                  orderBy: { position: 'asc' },
+                  select: {
+                    ingredientId: true,
+                    quantity: true,
+                    unit: true,
+                    state: true,
+                    note: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        favorites: {
+          orderBy: { createdAt: 'asc' },
+          select: { recipeId: true, createdAt: true },
+        },
+        subscriptions: {
+          orderBy: { startsAt: 'asc' },
+          select: {
+            planCode: true,
+            planVersion: true,
+            source: true,
+            startsAt: true,
+            endsAt: true,
+          },
+        },
+        mealPlans: {
+          orderBy: { createdAt: 'asc' },
+          omit: { userId: true, idempotencyKey: true, requestHash: true },
+          include: {
+            items: {
+              orderBy: [{ localDate: 'asc' }, { slot: 'asc' }],
+              omit: { planId: true },
+            },
+            purchases: {
+              orderBy: [{ week: 'asc' }, { ingredientId: 'asc' }],
+              omit: { planId: true },
+            },
+          },
+        },
       },
     });
     return {
@@ -69,6 +128,19 @@ export class PrismaAccountStore implements AccountStore {
       restrictions: user.allergens,
       groupFrequencies: user.frequencies,
       nutritionGoals: user.goals,
+      recipes: user.recipes.map((r) => ({
+        ...r,
+        versions: r.versions.map((v) => ({
+          ...v,
+          lines: v.lines.map((l) => ({
+            ...l,
+            quantity: l.quantity.toFixed(),
+          })),
+        })),
+      })),
+      favorites: user.favorites,
+      mealPlans: user.mealPlans,
+      subscriptions: user.subscriptions,
     };
   }
 

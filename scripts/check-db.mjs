@@ -33,13 +33,26 @@ try {
     ],
   );
   assert.equal(categories.rowCount, 9);
-  assert.ok(migration.rows[0].n >= 3);
+  assert.ok(migration.rows[0].n >= 12);
   const taxonomies = await client.query(
     'SELECT (SELECT COUNT(*) FROM app.allergens)::int AS allergens, (SELECT COUNT(*) FROM app.recipe_groups)::int AS groups, (SELECT COUNT(*) FROM app.ingredients)::int AS ingredients',
   );
   assert.ok(taxonomies.rows[0].allergens >= 10);
   assert.ok(taxonomies.rows[0].groups >= 10);
   assert.ok(taxonomies.rows[0].ingredients >= 1);
+  // Las claves de búsqueda deben coincidir con searchKey del dominio (réplica en seed.mjs).
+  const key = (text) =>
+    text
+      .normalize('NFD')
+      .replace(/\p{Mn}/gu, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  const keys = await client.query(
+    'SELECT name AS text, search_key FROM app.ingredients UNION ALL SELECT alias, search_key FROM app.ingredient_aliases',
+  );
+  const drift = keys.rows.filter((r) => key(r.text) !== r.search_key);
+  assert.deepEqual(drift, [], 'Claves de búsqueda desalineadas.');
   const exposed = await client.query(
     "SELECT COUNT(*)::int AS n FROM information_schema.role_table_grants WHERE table_schema = 'app' AND grantee IN ('anon','authenticated','PUBLIC')",
   );

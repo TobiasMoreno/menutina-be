@@ -37,6 +37,46 @@ import { AccountService } from './users/application/account.service.js';
 import { PrismaAccountStore } from './users/infrastructure/prisma-account.store.js';
 import { MeController } from './users/presentation/me.controller.js';
 import { CatalogController } from './catalog/catalog.controller.js';
+import { IngredientsService } from './ingredients/application/ingredients.service.js';
+import { PrismaIngredientStore } from './ingredients/infrastructure/prisma-ingredients.store.js';
+import {
+  AdminIngredientsController,
+  IngredientsController,
+} from './ingredients/presentation/ingredients.controller.js';
+import { RecipesService } from './recipes/application/recipes.service.js';
+import { PrismaRecipeStore } from './recipes/infrastructure/prisma-recipes.store.js';
+import {
+  FavoritesController,
+  RecipesController,
+} from './recipes/presentation/recipes.controller.js';
+import {
+  EditorialService,
+  type ImageStorage,
+} from './recipes/application/editorial.service.js';
+import { PrismaEditorialStore } from './recipes/infrastructure/prisma-editorial.store.js';
+import { sharpProcessor } from './recipes/infrastructure/images.js';
+import {
+  AdminRecipeImagesController,
+  AdminRecipesController,
+  RecipeImagesController,
+} from './recipes/presentation/editorial.controller.js';
+import { PlanningService } from './planning/application/planning.service.js';
+import { PlansService } from './planning/application/plans.service.js';
+import { CandidateBuilder } from './planning/application/context.js';
+import { ShoppingService } from './shopping/application/shopping.service.js';
+import { PrismaPurchaseStore } from './shopping/infrastructure/prisma-purchases.store.js';
+import { ShoppingController } from './shopping/presentation/shopping.controller.js';
+import { PrismaPlanningStore } from './planning/infrastructure/prisma-planning.store.js';
+import { PlanningController } from './planning/presentation/planning.controller.js';
+import { SubscriptionsService } from './subscriptions/application/subscriptions.service.js';
+import { PrismaSubscriptionStore } from './subscriptions/infrastructure/prisma-subscriptions.store.js';
+import {
+  AdminSubscriptionsController,
+  SubscriptionsController,
+} from './subscriptions/presentation/subscriptions.controller.js';
+import { OfflineService } from './offline/application/offline.service.js';
+import { PrismaStepsReader } from './offline/infrastructure/prisma-steps.reader.js';
+import { OfflineController } from './offline/presentation/offline.controller.js';
 
 export interface AppConfig {
   issuer: string;
@@ -44,6 +84,7 @@ export interface AppConfig {
   probe: () => Promise<void>;
   db: Db;
   authAdmin: AuthAdmin;
+  storage: ImageStorage;
   docs?: boolean;
   clock?: () => Date;
 }
@@ -52,6 +93,67 @@ export interface AppConfig {
 export async function createApp(config: AppConfig) {
   const clock = config.clock ?? (() => new Date());
   const invitations = new PrismaInvitationStore(config.db);
+  const subscriptions = new SubscriptionsService(
+    new PrismaSubscriptionStore(config.db),
+    clock,
+  );
+  const preferences = new PreferencesService(
+    new PrismaPreferencesStore(config.db),
+    clock,
+  );
+  const goals = new GoalsService(new PrismaGoalsStore(config.db));
+  const ingredientStore = new PrismaIngredientStore(config.db);
+  const ingredients = new IngredientsService(
+    ingredientStore,
+    ingredientStore,
+    ingredientStore,
+    clock,
+  );
+  const recipes = new RecipesService(
+    new PrismaRecipeStore(config.db),
+    ingredients,
+    subscriptions,
+    clock,
+  );
+  const editorialStore = new PrismaEditorialStore(config.db);
+  const editorial = new EditorialService(
+    editorialStore,
+    recipes,
+    editorialStore,
+    sharpProcessor,
+    config.storage,
+    clock,
+  );
+  const planningStore = new PrismaPlanningStore(config.db);
+  const candidates = new CandidateBuilder(planningStore, ingredients);
+  const planning = new PlanningService(
+    planningStore,
+    candidates,
+    preferences,
+    goals,
+    subscriptions,
+    clock,
+  );
+  const plans = new PlansService(
+    planningStore,
+    candidates,
+    preferences,
+    goals,
+    clock,
+  );
+  const shopping = new ShoppingService(
+    plans,
+    planningStore,
+    ingredients,
+    new PrismaPurchaseStore(config.db),
+  );
+  const offline = new OfflineService(
+    plans,
+    shopping,
+    planningStore,
+    new PrismaStepsReader(config.db),
+    clock,
+  );
   @Module({
     imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }])],
     controllers: [
@@ -63,6 +165,18 @@ export async function createApp(config: AppConfig) {
       PreferencesController,
       GoalsController,
       CatalogController,
+      IngredientsController,
+      AdminIngredientsController,
+      RecipesController,
+      FavoritesController,
+      AdminRecipesController,
+      AdminRecipeImagesController,
+      RecipeImagesController,
+      PlanningController,
+      ShoppingController,
+      SubscriptionsController,
+      AdminSubscriptionsController,
+      OfflineController,
     ],
     providers: [
       { provide: PROBE, useValue: config.probe },
@@ -79,17 +193,13 @@ export async function createApp(config: AppConfig) {
         provide: InvitationsService,
         useValue: new InvitationsService(invitations, config.authAdmin, clock),
       },
-      {
-        provide: PreferencesService,
-        useValue: new PreferencesService(
-          new PrismaPreferencesStore(config.db),
-          clock,
-        ),
-      },
-      {
-        provide: GoalsService,
-        useValue: new GoalsService(new PrismaGoalsStore(config.db)),
-      },
+      { provide: PreferencesService, useValue: preferences },
+      { provide: GoalsService, useValue: goals },
+      { provide: PlanningService, useValue: planning },
+      { provide: PlansService, useValue: plans },
+      { provide: ShoppingService, useValue: shopping },
+      { provide: SubscriptionsService, useValue: subscriptions },
+      { provide: OfflineService, useValue: offline },
       {
         provide: AccountService,
         useValue: new AccountService(
@@ -98,6 +208,9 @@ export async function createApp(config: AppConfig) {
           clock,
         ),
       },
+      { provide: IngredientsService, useValue: ingredients },
+      { provide: RecipesService, useValue: recipes },
+      { provide: EditorialService, useValue: editorial },
       { provide: APP_GUARD, useClass: ThrottlerGuard },
       { provide: APP_GUARD, useClass: IdentityGuard },
     ],
@@ -112,7 +225,7 @@ export async function createApp(config: AppConfig) {
   app.enableCors({
     origin: [config.origin],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
     exposedHeaders: ['X-Request-Id', 'Content-Disposition'],
     maxAge: 600,
   });

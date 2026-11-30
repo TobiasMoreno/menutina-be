@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { Buffer } from 'node:buffer';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
@@ -39,6 +40,20 @@ export async function startHarness() {
       this.deleted.push(subject);
     },
   };
+  // Doble de Supabase Storage en memoria. La integración real se prueba con storage:check.
+  const storage = {
+    objects: new Map(),
+    async put(path, bytes, contentType) {
+      if (this.objects.has(path)) throw new Error('Objeto existente.');
+      this.objects.set(path, { bytes: Buffer.from(bytes), contentType });
+    },
+    async get(path) {
+      return this.objects.get(path)?.bytes ?? null;
+    },
+    async remove(path) {
+      this.objects.delete(path);
+    },
+  };
   const db = createDb(process.env.TEST_DATABASE_URL);
   const app = await createApp({
     issuer,
@@ -46,6 +61,7 @@ export async function startHarness() {
     probe: async () => {},
     db,
     authAdmin: auth,
+    storage,
   });
   await app.init();
   const http = () => request(app.getHttpServer());
@@ -100,16 +116,17 @@ export async function startHarness() {
   };
   const reset = async () => {
     await db.$executeRawUnsafe(
-      'TRUNCATE app.users, app.beta_invitations, app.account_deletions, app.audit_logs CASCADE',
+      'TRUNCATE app.users, app.beta_invitations, app.account_deletions, app.audit_logs, app.recipes, app.recipe_images, app.meal_plans, app.purchased_quantities, app.user_subscriptions CASCADE',
     );
     auth.emails.clear();
     auth.deleted.length = 0;
     auth.failDeletes = false;
+    storage.objects.clear();
   };
   const close = async () => {
     await app.close();
     await db.$disconnect();
     await new Promise((resolve) => jwks.close(resolve));
   };
-  return { app, db, auth, http, as, member, reset, close };
+  return { app, db, auth, storage, http, as, member, reset, close };
 }

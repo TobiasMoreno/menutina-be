@@ -26,6 +26,7 @@
     "local:stop": "node scripts/local.mjs stop",
     "local:status": "node scripts/local.mjs status",
     "auth:check": "node scripts/check-auth.mjs",
+    "storage:check": "pnpm build && node scripts/check-storage.mjs",
     "api:export": "pnpm build && node scripts/openapi.mjs",
     "api:check": "pnpm build && node scripts/openapi.mjs --check"
   },
@@ -45,7 +46,8 @@
     "jose": "^6.2.18",
     "pg": "^8.0.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.0"
+    "rxjs": "^7.8.0",
+    "sharp": "0.34.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

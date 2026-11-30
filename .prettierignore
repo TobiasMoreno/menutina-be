@@ -10,3 +10,6 @@ test-results
 playwright-report
 prisma/migrations
 supabase/.temp
+.agents/
+.claude/
+.windsurf/

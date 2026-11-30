@@ -7,6 +7,7 @@ const app = await createApp({
   probe: async () => {},
   db: {},
   authAdmin: {},
+  storage: {},
 });
 try {
   const file = 'openapi/openapi.json';

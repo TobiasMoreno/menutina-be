@@ -182,12 +182,29 @@ describe('preferencias', () => {
     expect((await client.get('/recipe-groups').expect(200)).body).toHaveLength(
       10,
     );
-    const search = await client.get('/ingredients?q=MORR').expect(200);
-    expect(search.body).toEqual([
-      { id: 'morron-rojo', name: 'Morrón rojo', available: true },
-    ]);
+    const search = await client.get('/ingredients?q=MORRON R').expect(200);
+    expect(search.body).toEqual({
+      items: [
+        {
+          id: 'morron-rojo',
+          name: 'Morrón rojo',
+          form: 'FRESH',
+          shoppingCategory: 'verduleria',
+          perishability: 'PERISHABLE',
+          available: true,
+          aliases: ['Ají morrón rojo', 'Pimiento rojo'],
+          evidence: {
+            allergens: [],
+            dietClass: 'VEGAN',
+            complete: true,
+            gaps: [],
+          },
+        },
+      ],
+      nextCursor: null,
+    });
     const byIds = await client.get('/ingredients?ids=papa,ajo').expect(200);
-    expect(byIds.body.map((i) => i.id)).toEqual(['ajo', 'papa']);
+    expect(byIds.body.items.map((i) => i.id)).toEqual(['ajo', 'papa']);
   });
 });
 
